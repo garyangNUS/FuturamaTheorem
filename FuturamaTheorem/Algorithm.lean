@@ -6,6 +6,8 @@
 import FuturamaTheorem.Permutation
 import FuturamaTheorem.SwapSequence
 
+set_option linter.unusedVariables false
+
 namespace Futurama
 
 -- List all Fin n values
@@ -87,16 +89,15 @@ def restoreCycle (x y : Fin m) (hxy : x ≠ y)
       let xLast  : Pair m := ⟨x, clast, hxc clast clast_mem⟩
       -- (y, c0)
       let yFirst : Pair m := ⟨y, c0, hyc c0 (List.mem_cons_self _ _)⟩
-      -- (x, y)
-      let close  : Pair m := ⟨x, y, hxy⟩
-      xFront ++ [yLast, xLast, yFirst, close]
+      -- No close swap here -- restoreAll adds (x,y) once at the end based on parity
+      xFront ++ [yLast, xLast, yFirst]
 
 -- Generate all restoration swaps for f on Fin n.
 theorem embedFin_ne_helperY (n : Nat) (i : Fin n) : embedFin n i ≠ helperY n := by
   simp [embedFin, helperY, Fin.ext_iff]; omega
 
 /-- For any embedded cycle, helperX differs from all elements. -/
-private theorem embCyc_ne_helperX (n : Nat)
+theorem embCyc_ne_helperX (n : Nat)
     (origCyc : List (Fin n)) (c : Fin (n + 2))
     (hc : c ∈ origCyc.map (embedFin n)) :
     helperX n ≠ c := by
@@ -104,7 +105,7 @@ private theorem embCyc_ne_helperX (n : Nat)
   exact (embedFin_ne_helperX n i).symm
 
 /-- For any embedded cycle, helperY differs from all elements. -/
-private theorem embCyc_ne_helperY (n : Nat)
+theorem embCyc_ne_helperY (n : Nat)
     (origCyc : List (Fin n)) (c : Fin (n + 2))
     (hc : c ∈ origCyc.map (embedFin n)) :
     helperY n ≠ c := by
@@ -115,14 +116,22 @@ def restoreAll (n : Nat) (f : Perm n) : List (Pair (n + 2)) :=
   let x   := helperX n
   let y   := helperY n
   let hxy := helperX_ne_Y n
-  -- Process each original cycle, threading the membership proof
-  (allCycles n f).flatMap fun origCyc =>
+  let cycles := allCycles n f
+  -- Process each cycle WITHOUT the close (x,y) swap
+  let body := cycles.flatMap fun origCyc =>
     let cyc := origCyc.map (embedFin n)
     let hxc : ∀ c ∈ cyc, x ≠ c :=
       fun c hc => embCyc_ne_helperX n origCyc c hc
     let hyc : ∀ c ∈ cyc, y ≠ c :=
       fun c hc => embCyc_ne_helperY n origCyc c hc
     restoreCycle x y hxy cyc hxc hyc
+  -- Add a single (x,y) close swap iff the number of cycles is odd.
+  -- Each cycle (without close) leaves x and y swapped once.
+  -- Even cycles cancel out; odd cycles need one final (x,y) to restore helpers.
+  if cycles.length % 2 == 1 then
+    body ++ [⟨x, y, hxy⟩]
+  else
+    body
 
 -- Embed a Pair n into Pair (n+2).
 def embedPair (n : Nat) (p : Pair n) : Pair (n + 2) :=

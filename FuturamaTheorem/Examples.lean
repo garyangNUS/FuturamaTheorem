@@ -97,4 +97,62 @@ def ex3_perm : Perm 6 where
     IO.println (showSwap _ s)
   IO.println "(Helpers: Wash=6, URL=7)"
 
+-- -------------------------------------------------------
+-- Example 4: The ACTUAL episode permutation
+-- Characters:
+--   0=Amy, 1=Hermes, 2=Leela, 3=Professor, 4=Bender
+--   5=Nikolai, 6=Washbucket, 7=Fry, 8=Zoidberg
+-- Helpers (n=9, n+1=10): 9=Bubblegum, 10=Clyde
+--
+-- 7-cycle: Amy→Hermes→Leela→Professor→Bender→Nikolai→Washbucket→Amy
+-- 2-cycle: Fry↔Zoidberg
+-- -------------------------------------------------------
+
+def characterNameFull (i : Nat) : String :=
+  match i with
+  | 0 => "Amy"
+  | 1 => "Hermes"
+  | 2 => "Leela"
+  | 3 => "Professor"
+  | 4 => "Bender"
+  | 5 => "Nikolai"
+  | 6 => "Washbucket"
+  | 7 => "Fry"
+  | 8 => "Zoidberg"
+  | 9 => "Bubblegum (helper x)"
+  | 10 => "Clyde (helper y)"
+  | k => s!"Person {k}"
+
+def showSwapFull (p : Pair (9 + 2)) : String :=
+  s!"  swap({characterNameFull p.fst.val}, {characterNameFull p.snd.val})"
+
+-- 7-cycle: Amy(0)→Hermes(1)→Leela(2)→Prof(3)→Bender(4)→Nikolai(5)→Washbucket(6)→Amy(0)
+-- 2-cycle: Fry(7)↔Zoidberg(8)
+def ex4_perm : Perm 9 where
+  toFun  | ⟨0,_⟩ => ⟨1,by omega⟩ | ⟨1,_⟩ => ⟨2,by omega⟩
+         | ⟨2,_⟩ => ⟨3,by omega⟩ | ⟨3,_⟩ => ⟨4,by omega⟩
+         | ⟨4,_⟩ => ⟨5,by omega⟩ | ⟨5,_⟩ => ⟨6,by omega⟩
+         | ⟨6,_⟩ => ⟨0,by omega⟩
+         | ⟨7,_⟩ => ⟨8,by omega⟩ | ⟨8,_⟩ => ⟨7,by omega⟩
+         | ⟨n+9,h⟩ => absurd h (by omega)
+  invFun | ⟨0,_⟩ => ⟨6,by omega⟩ | ⟨1,_⟩ => ⟨0,by omega⟩
+         | ⟨2,_⟩ => ⟨1,by omega⟩ | ⟨3,_⟩ => ⟨2,by omega⟩
+         | ⟨4,_⟩ => ⟨3,by omega⟩ | ⟨5,_⟩ => ⟨4,by omega⟩
+         | ⟨6,_⟩ => ⟨5,by omega⟩
+         | ⟨7,_⟩ => ⟨8,by omega⟩ | ⟨8,_⟩ => ⟨7,by omega⟩
+         | ⟨n+9,h⟩ => absurd h (by omega)
+  left_inv  := by native_decide
+  right_inv := by native_decide
+
+#eval! do
+  IO.println "=== Example 4: The ACTUAL Episode Permutation ==="
+  IO.println "7-cycle: Amy→Hermes→Leela→Professor→Bender→Nikolai→Washbucket→Amy"
+  IO.println "2-cycle: Fry↔Zoidberg"
+  IO.println "Helpers: Bubblegum Tate (x=9), Sweet Clyde (y=10)"
+  let swaps := restoreAll 9 ex4_perm
+  IO.println s!"Restoration swaps ({swaps.length} total):"
+  for s in swaps do
+    IO.println (showSwapFull s)
+  IO.println "(Two cycles = even parity, no final swap(Bubblegum,Clyde) needed)"
+
 end Futurama

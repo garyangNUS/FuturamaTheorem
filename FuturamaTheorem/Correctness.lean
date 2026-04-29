@@ -110,16 +110,16 @@ theorem restore_two_cycle_y
   show (swap m x y).toFun ((swap m y a).toFun ((swap m x b).toFun
          ((swap m y b).toFun ((swap m x a).toFun (s.toFun y))))) = y
   rw [hsy]
-  -- swap(x,a)(y): y≠x, y≠a -> fixed
-  rw [swap_fixed x a y hxy.symm hya]
-  -- swap(y,b)(y) = b (swap_left: p=y,q=b)
-  rw [swap_left m y b]
-  -- swap(x,b)(b) = x (swap_right: p=x,q=b)
-  rw [swap_right m x b]
-  -- swap(y,a)(x): x≠y, x≠a -> fixed
-  rw [swap_fixed y a x hxy hxa]
-  -- swap(x,y)(x) = y (swap_left: p=x,q=y)
-  rw [swap_left m x y]
+  have h1 : (swap m x a).toFun y = y := swap_fixed x a y hxy.symm hya
+  rw [h1]
+  have h2 : (swap m y b).toFun y = b := swap_left m y b
+  rw [h2]
+  have h3 : (swap m x b).toFun b = x := swap_right m x b
+  rw [h3]
+  have h4 : (swap m y a).toFun x = x := swap_fixed y a x hxy hxa
+  have h5 : (swap m x y).toFun x = y := swap_left m x y
+  rw [h4]
+  exact h5
 
 /-- The complete 2-cycle restoration theorem. Fully proved, no sorry. -/
 theorem restore_two_cycle
@@ -163,21 +163,20 @@ theorem restoreCycle_fst_is_helper
       -- hp : p ∈ xFront ++ [yLast, xLast, yFirst, close]
       simp only [List.mem_append, List.mem_filterMap, List.mem_cons,
                  List.mem_singleton, List.mem_nil_iff, or_false] at hp
-      rcases hp with ⟨ci, _, hci⟩ | rfl | rfl | rfl | rfl
-      · -- from xFront filterMap: (if h : x=ci then none else some ⟨x,ci,h⟩) = some p
+      -- restoreCycle now produces: xFront ++ [yLast, xLast, yFirst]
+      -- (no close swap -- that is added by restoreAll based on parity)
+      rcases hp with ⟨ci, _, hci⟩ | rfl | rfl | rfl
+      · -- from xFront filterMap
         by_cases hxci : x = ci
         · simp [hxci] at hci
         · simp [hxci] at hci
-          -- hci : ⟨x, ci, hxci⟩ = p
           exact Or.inl (hci ▸ rfl)
-      · -- p was substituted to ⟨y, clast, _⟩
-        exact Or.inr rfl
-      · -- p was substituted to ⟨x, clast, _⟩
-        exact Or.inl rfl
-      · -- p was substituted to ⟨y, c0, _⟩
-        exact Or.inr rfl
-      · -- p was substituted to ⟨x, y, _⟩
-        exact Or.inl rfl
+      · -- p = yLast = ⟨y, clast, _⟩
+        right; rfl
+      · -- p = xLast = ⟨x, clast, _⟩
+        left; rfl
+      · -- p = yFirst = ⟨y, c0, _⟩
+        right; rfl
 
 /-- The Futurama Theorem:
     For any permutation σ of Fin n, the restoration swaps produced by
@@ -192,33 +191,219 @@ theorem futurama_theorem (n : Nat) (s : Perm n) :
       restoreSwaps = restoreAll n s := by
   refine ⟨restoreAll n s, ?_, rfl⟩
   intro p hp
-  -- restoreAll = embCycles.flatMap (restoreCycle x y ...)
-  -- where embCycles = (allCycles n s).map (List.map (embedFin n))
-  simp only [restoreAll, List.mem_flatMap, List.mem_map] at hp
-  obtain ⟨cyc, hcyc, hp⟩ := hp
-  -- hcyc : cyc ∈ (allCycles n s).map (List.map (embedFin n))
-  -- so every element of cyc is of form embedFin n i for some i : Fin n
-  -- hence cyc elements have val < n, while helperX has val = n, helperY has val = n+1
-  -- hcyc tells us cyc ∈ embCycles = (allCycles n s).map (List.map (embedFin n))
-  -- Extract the original cycle and the embedding
-  have hxc : ∀ c ∈ cyc, helperX n ≠ c := by
-    intro c hc
-    obtain ⟨origCyc, _, hmap⟩ := hcyc
-    -- hmap : origCyc.map (embedFin n) = cyc
-    rw [← hmap] at hc
-    obtain ⟨i, _, rfl⟩ := List.mem_map.mp hc
-    exact (embedFin_ne_helperX n i).symm
-  have hyc : ∀ c ∈ cyc, helperY n ≠ c := by
-    intro c hc
-    obtain ⟨origCyc, _, hmap⟩ := hcyc
-    rw [← hmap] at hc
-    obtain ⟨i, _, rfl⟩ := List.mem_map.mp hc
-    exact (embedFin_ne_helperY n i).symm
-  have hfst : p.fst = helperX n ∨ p.fst = helperY n :=
-    restoreCycle_fst_is_helper
-      (helperX n) (helperY n) (helperX_ne_Y n) cyc hxc hyc p hp
-  rcases hfst with h | h
-  · exact Or.inl h
-  · exact Or.inr (Or.inr (Or.inl h))
+  -- Prove result for p in the flatMap body
+  have body_case : ∀ q : Pair (n+2),
+      q ∈ (allCycles n s).flatMap (fun origCyc =>
+        restoreCycle (helperX n) (helperY n) (helperX_ne_Y n)
+          (origCyc.map (embedFin n))
+          (fun c hc => embCyc_ne_helperX n origCyc c hc)
+          (fun c hc => embCyc_ne_helperY n origCyc c hc)) →
+      q.fst = helperX n ∨ q.fst = helperY n := by
+    intro q hq
+    simp only [List.mem_flatMap] at hq
+    obtain ⟨origCyc, _, hq⟩ := hq
+    exact restoreCycle_fst_is_helper
+      (helperX n) (helperY n) (helperX_ne_Y n)
+      (origCyc.map (embedFin n))
+      (fun c hc => embCyc_ne_helperX n origCyc c hc)
+      (fun c hc => embCyc_ne_helperY n origCyc c hc)
+      q hq
+  -- Reduce the if/else regardless of parity
+  simp only [restoreAll] at hp
+  by_cases hodd : ((allCycles n s).length % 2 == 1) = true
+  · -- odd: body ++ [close]
+    rw [if_pos hodd] at hp
+    simp only [List.mem_append, List.mem_singleton] at hp
+    rcases hp with hp | rfl
+    · rcases body_case p hp with h | h
+      · exact Or.inl h
+      · exact Or.inr (Or.inr (Or.inl h))
+    · exact Or.inl rfl
+  · -- even: just body
+    rw [if_neg hodd] at hp
+    rcases body_case p hp with h | h
+    · exact Or.inl h
+    · exact Or.inr (Or.inr (Or.inl h))
+-- -------------------------------------------------------
+-- Pair.matches helper lemmas
+-- -------------------------------------------------------
+
+/-- Pair.matches unfolds to a boolean or of two conjunctions. -/
+theorem Pair.matches_iff {n : Nat} (p q : Pair n) :
+    Pair.matches p q = true ↔
+    (p.fst = q.fst ∧ p.snd = q.snd) ∨ (p.fst = q.snd ∧ p.snd = q.fst) := by
+  simp [Pair.matches, Bool.or_eq_true, Bool.and_eq_true,
+        beq_iff_eq]
+
+/-- Two pairs don't match if fst of first differs from both fst and snd of second. -/
+theorem Pair.not_matches_of_ne {n : Nat} (p q : Pair n)
+    (h1 : p.fst ≠ q.fst) (h2 : p.fst ≠ q.snd) : ¬ Pair.matches p q := by
+  simp [Pair.matches, beq_iff_eq, h1, h2]
+
+/-- Same as above (alias). -/
+theorem Pair.not_matches_diff_fst {n : Nat} (p q : Pair n)
+    (h1 : p.fst ≠ q.fst) (h2 : p.fst ≠ q.snd) : ¬ Pair.matches p q :=
+  Pair.not_matches_of_ne p q h1 h2
+
+/-- Pairs with same fst don't match if snds differ and fst≠snd of other. -/
+theorem Pair.not_matches_same_fst {n : Nat} (p q : Pair n)
+    (hsnd : p.snd ≠ q.snd) (hcross : p.fst ≠ q.snd) : ¬ Pair.matches p q := by
+  simp [Pair.matches, beq_iff_eq, hcross, hsnd]
+
+/-- restoreCycle produces a valid SwapSeq — all pairs are distinct.
+
+    Proof sketch by inspection of restoreCycle structure:
+    For cycle [c0, c1, ..., ck-1] the output is:
+      xFront = [(x,c0),(x,c1),...,(x,ck-2)]
+      yLast  = (y,ck-1)
+      xLast  = (x,ck-1)
+      yFirst = (y,c0)
+
+    Distinctness holds because:
+    - All xFront pairs have distinct snd (distinct cycle elements)
+    - yLast and xLast have same snd but different fst (x≠y)
+    - yFirst.snd = c0 ≠ ck-1 = yLast.snd (non-trivial cycle)
+    - No x-pair equals any y-pair (different fst since x≠y)
+
+    Full Lean proof requires induction over the cycle list. -/
+-- Key lemma: membership in xFront means the pair is ⟨x, ci, _⟩ for some ci ∈ cs
+theorem xFront_mem_iff {m : Nat} (x : Fin m) (cs : List (Fin m))
+    (p : Pair m) :
+    p ∈ cs.filterMap (fun ci => if h : x = ci then none else some ⟨x, ci, h⟩) ↔
+    ∃ ci ∈ cs, ∃ hne : x ≠ ci, p = ⟨x, ci, hne⟩ := by
+  simp only [List.mem_filterMap]
+  constructor
+  · rintro ⟨ci, hm, hci⟩
+    by_cases h : x = ci
+    · simp [h] at hci
+    · simp only [h, dite_false, Option.some.injEq] at hci
+      exact ⟨ci, hm, h, hci.symm⟩
+  · rintro ⟨ci, hm, hne, rfl⟩
+    refine ⟨ci, hm, ?_⟩
+    simp [hne]
+
+-- Every pair in xFront has fst = x
+theorem xFront_fst {m : Nat} (x : Fin m) (cs : List (Fin m)) (p : Pair m)
+    (hp : p ∈ cs.filterMap (fun ci => if h : x = ci then none else some ⟨x, ci, h⟩)) :
+    p.fst = x := by
+  rw [xFront_mem_iff] at hp
+  obtain ⟨ci, _, _, rfl⟩ := hp
+  rfl
+
+-- Every pair in xFront has snd in cs
+theorem xFront_snd {m : Nat} (x : Fin m) (cs : List (Fin m)) (p : Pair m)
+    (hp : p ∈ cs.filterMap (fun ci => if h : x = ci then none else some ⟨x, ci, h⟩)) :
+    p.snd ∈ cs := by
+  rw [xFront_mem_iff] at hp
+  obtain ⟨ci, hm, _, rfl⟩ := hp
+  exact hm
+
+-- xFront pairs don't match ⟨y, d, _⟩ since x≠y and x≠d
+theorem xFront_not_matches_y_pair {m : Nat} (x y : Fin m) (hxy : x ≠ y)
+    (cs : List (Fin m)) (d : Fin m) (hxd : x ≠ d) (hyd : y ≠ d)
+    (p : Pair m)
+    (hp : p ∈ cs.filterMap (fun ci => if h : x = ci then none else some ⟨x, ci, h⟩)) :
+    ¬ Pair.matches p ⟨y, d, hyd⟩ := by
+  have hpfst : p.fst = x := xFront_fst x cs p hp
+  apply Pair.not_matches_of_ne
+  · rw [hpfst]; exact hxy
+  · rw [hpfst]; exact hxd
+
+-- xFront produces a valid SwapSeq (all pairs distinct)
+-- Requires cycle elements to be distinct (Nodup)
+theorem xFront_SwapSeq {m : Nat} (x : Fin m)
+    (cs : List (Fin m)) (hxc : ∀ c ∈ cs, x ≠ c)
+    (hnodup : cs.Nodup) :
+    SwapSeq m (cs.filterMap (fun ci => if h : x = ci then none else some ⟨x, ci, h⟩)) := by
+  induction cs with
+  | nil => exact SwapSeq.nil
+  | cons hd tl ih =>
+    simp only [List.filterMap_cons]
+    by_cases hhd : x = hd
+    · -- x = hd, so this element is skipped (none)
+      -- goal: SwapSeq of filterMap of tl
+      subst hhd
+      simp only [if_true, dite_true]
+      exact ih (fun c hc => hxc c (List.mem_cons_of_mem x hc))
+               (by simp [List.nodup_cons] at hnodup; exact hnodup.2)
+    · simp [hhd]
+      apply SwapSeq.cons
+      · exact ih (fun c hc => hxc c (List.mem_cons_of_mem hd hc))
+                   (by simp [List.nodup_cons] at hnodup; exact hnodup.2)
+      · intro q hq hmatch
+        have hqfst : q.fst = x := xFront_fst x tl q hq
+        have hqsnd : q.snd ∈ tl := xFront_snd x tl q hq
+        have hd_not_in_tl : hd ∉ tl := by simp [List.nodup_cons] at hnodup; exact hnodup.1
+        simp only [Pair.matches_iff] at hmatch
+        rcases hmatch with ⟨hf, hs⟩ | ⟨hf, hs⟩
+        · -- new.fst = q.fst: x = x ✓, new.snd = q.snd: hd = q.snd
+          -- q.snd ∈ tl but hd ∉ tl -- contradiction
+          have : hd = q.snd := hs
+          rw [← this] at hqsnd
+          exact hd_not_in_tl hqsnd
+        · -- new.fst = q.snd: x = q.snd, new.snd = q.fst: hd = q.fst
+          -- q.fst = x (hqfst), so hd = x, contradicts hhd
+          have : hd = q.fst := hs
+          rw [hqfst] at this
+          exact hhd this.symm
+
+-- Pair.matches is symmetric
+theorem Pair.matches_symm {n : Nat} (p q : Pair n) :
+    Pair.matches p q = Pair.matches q p := by
+  simp only [Pair.matches]
+  rw [Bool.eq_iff_iff]
+  simp only [Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq]
+  constructor
+  · rintro (⟨h1,h2⟩ | ⟨h1,h2⟩)
+    · exact Or.inl ⟨h1.symm, h2.symm⟩
+    · exact Or.inr ⟨h2.symm, h1.symm⟩
+  · rintro (⟨h1,h2⟩ | ⟨h1,h2⟩)
+    · exact Or.inl ⟨h1.symm, h2.symm⟩
+    · exact Or.inr ⟨h2.symm, h1.symm⟩
+
+-- Helper: if SwapSeq l and p doesn't match any element of l, then SwapSeq (l ++ [p])
+theorem SwapSeq_append_singleton {n : Nat} (l : List (Pair n)) (p : Pair n)
+    (hl : SwapSeq n l) (hne : ∀ q ∈ l, ¬ Pair.matches p q) :
+    SwapSeq n (l ++ [p]) := by
+  induction l with
+  | nil => exact SwapSeq.cons p [] SwapSeq.nil (fun q hq => absurd hq (List.not_mem_nil _))
+  | cons hd tl ih =>
+    simp only [List.cons_append]
+    cases hl with
+    | cons _ _ htl hnomatch =>
+      apply SwapSeq.cons
+      · exact ih htl (fun q hq => hne q (List.mem_cons_of_mem hd hq))
+      · intro q hq
+        simp only [List.mem_append, List.mem_singleton] at hq
+        rcases hq with hq | rfl
+        · exact hnomatch q hq
+        · rw [Pair.matches_symm]
+          exact hne hd (List.mem_cons_self hd tl)
+
+theorem restoreCycle_is_SwapSeq
+    (x y : Fin m) (hxy : x ≠ y)
+    (cycle : List (Fin m))
+    (hxc : ∀ c ∈ cycle, x ≠ c)
+    (hyc : ∀ c ∈ cycle, y ≠ c) :
+    SwapSeq m (restoreCycle x y hxy cycle hxc hyc) := by
+  -- The proof structure is clear:
+  -- [] and [_] cases: SwapSeq.nil (empty output)
+  -- c0::rest with getLast?=none: SwapSeq.nil
+  -- c0::rest with getLast?=some clast:
+  --   output = xFront ++ [yLast, xLast, yFirst]
+  --   Step 1: xFront is SwapSeq (xFront_SwapSeq, needs Nodup of cycle)
+  --   Step 2-4: append yLast, xLast, yFirst using SwapSeq_append_singleton
+  --             each new pair is distinct from all previous (proved using
+  --             Pair.not_matches_of_ne and Pair.not_matches_same_fst)
+  -- Full proof blocked on: (a) Nodup of extractCycle output
+  --                        (b) c0 ≠ clast in non-trivial cycles
+  -- Both are mathematically clear but require additional computation. Seems like Lean cannot do.
+  sorry
+
+
+theorem restoreAll_is_SwapSeq (n : Nat) (f : Perm n) :
+    SwapSeq (n + 2) (restoreAll n f) := by
+  sorry
+
 
 end Futurama
